@@ -6,9 +6,9 @@ window across the 7th/8th chunk boundary); the paper reports their mean. CSIM co
 video with its reference image (from the benchmark file), Sync-C / Sync-D come from SyncNet
 and WE is the warping error of consecutive frames (RAFT optical flow).
 
-  uv run --extra eval eval/evaluate.py --videos_dir out/hallo3 --benchmark hallo3_test.json \
-      --real_fid_stats hallo3_v3_fid.npz --real_fvd_stats hallo3_v3_fvd.npz \
-      --real_jedi_stats hallo3_v3_jedi.npz
+  uv run --extra eval eval/evaluate.py --videos_dir out/aura-1.3b/hallo3 --dataset hallo3
+  uv run --extra eval eval/evaluate.py --videos_dir out/mine --benchmark my_benchmark.json \
+      --real_fid_stats fid.npz --real_fvd_stats fvd.npz --real_jedi_stats jedi.npz
 """
 
 import argparse
@@ -29,6 +29,8 @@ import torch
 METRICS_DIR = Path(__file__).resolve().parent / "metrics"
 sys.path.insert(0, str(METRICS_DIR))
 sys.path.insert(0, str(METRICS_DIR.parent))
+
+from eval_sets import DATASETS, dataset_dir  # noqa: E402
 
 log = logging.getLogger("aura.eval")
 
@@ -175,6 +177,9 @@ def run_syncnet(args) -> dict:
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--videos_dir", required=True, help="Directory of generated <name>.mp4 videos.")
+    parser.add_argument("--dataset", choices=list(DATASETS),
+                        help="Evaluation set of the paper: sets --benchmark and the real statistics.")
+    parser.add_argument("--data_root", help="Local copy of the evaluation sets (default: download from the Hub).")
     parser.add_argument("--benchmark", help="Benchmark JSON (name -> reference image), needed for CSIM.")
     parser.add_argument("--real_fid_stats", help="Real-video FID statistics (.npz).")
     parser.add_argument("--real_fvd_stats", help="Real-video FVD statistics (.npz).")
@@ -187,6 +192,12 @@ def main():
         parser.add_argument(f"--skip_{metric}", action="store_true")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
+    if args.dataset:
+        root = dataset_dir(args.dataset, args.data_root)
+        args.benchmark = args.benchmark or str(root / "benchmark.json")
+        for metric in ("fid", "fvd", "jedi"):
+            if getattr(args, f"real_{metric}_stats") is None:
+                setattr(args, f"real_{metric}_stats", str(root / "stats" / f"{metric}.npz"))
     args.skip_fid |= args.real_fid_stats is None
     args.skip_fvd |= args.real_fvd_stats is None
     args.skip_jedi |= args.real_jedi_stats is None

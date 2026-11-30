@@ -1,7 +1,10 @@
-"""Generate the videos of a benchmark file, one process per visible GPU.
+"""Generate the videos of an evaluation set, one process per visible GPU.
 
-  uv run --extra eval eval/generate_benchmark.py --benchmark hallo3_test.json --output_dir out/hallo3
-  uv run --extra eval eval/generate_benchmark.py --model aura-5b --benchmark hallo3_test.json --output_dir out/hallo3_5b
+  uv run --extra eval eval/generate_benchmark.py --dataset hallo3 --output_dir out/aura-1.3b/hallo3
+  uv run --extra eval eval/generate_benchmark.py --model aura-5b --dataset celebv --output_dir out/aura-5b/celebv
+  uv run --extra eval eval/generate_benchmark.py --benchmark my_benchmark.json --output_dir out/mine
+
+With --dataset, the videos have the length of the paper's evaluation.
 
 Videos already in --output_dir are skipped, so an interrupted run can be resumed.
 """
@@ -18,9 +21,9 @@ sys.path.insert(0, str(REPO))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from benchmark import load_benchmark  # noqa: E402
+from eval_sets import DATASETS, dataset_dir  # noqa: E402
 
-# Video length of the paper's HALLO3 evaluation (~10 s): chunks of 16 frames.
-PAPER_NUM_CHUNKS = {"aura-1.3b": 10, "aura-5b": 15}
+MODELS = ["aura-1.3b", "aura-5b"]
 
 
 def worker(gpu_id: str, items: list[dict], args):
@@ -43,17 +46,23 @@ def worker(gpu_id: str, items: list[dict], args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--benchmark", required=True, help="Benchmark JSON (see eval/benchmark.py).")
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--dataset", choices=list(DATASETS), help="Evaluation set of the paper.")
+    source.add_argument("--benchmark", help="Benchmark JSON (see eval/benchmark.py).")
+    parser.add_argument("--data_root", help="Local copy of the evaluation sets (default: download from the Hub).")
     parser.add_argument("--output_dir", required=True)
-    parser.add_argument("--model", default="aura-1.3b", choices=list(PAPER_NUM_CHUNKS))
+    parser.add_argument("--model", default="aura-1.3b", choices=MODELS)
     parser.add_argument("--num_chunks", type=int, default=None,
-                        help="Video length in chunks (default: the paper's ~10 s; 0 = the whole audio).")
+                        help="Video length in chunks (default: the paper's length with --dataset, else the "
+                             "whole audio; 0 = the whole audio).")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--compile", action="store_true", help="torch.compile the transformer blocks.")
     args = parser.parse_args()
-    if args.num_chunks is None:
-        args.num_chunks = PAPER_NUM_CHUNKS[args.model]
-    elif args.num_chunks == 0:
+    if args.dataset:
+        args.benchmark = str(dataset_dir(args.dataset, args.data_root) / "benchmark.json")
+        if args.num_chunks is None:
+            args.num_chunks = DATASETS[args.dataset]["num_chunks"][args.model]
+    if args.num_chunks == 0:
         args.num_chunks = None
 
     os.makedirs(args.output_dir, exist_ok=True)
