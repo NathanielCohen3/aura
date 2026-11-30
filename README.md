@@ -87,6 +87,38 @@ study on HALLO3 test, AURA-5B is preferred over Hallo3 on all four axes (visual 
 reference fidelity, naturalness) and is on par with or above its 50-step teacher. See the
 [paper](https://arxiv.org/abs/2611.26540) for the full tables and ablations.
 
+## Evaluation
+
+`eval/` reproduces the metrics of the paper: FID, FVD and JEDi against statistics of the real test
+videos, CSIM (ArcFace similarity to the reference image), Sync-C / Sync-D (SyncNet) and WE (warping
+error). FVD and JEDi are the mean over three 16-frame windows: the start of the video, a window inside the
+8th chunk and a window across the 7th/8th chunk boundary. The extra dependencies need Python 3.12 and
+`ffmpeg` on the `PATH`; the metric weights (I3D, SyncNet, S3FD, V-JEPA, ArcFace) are downloaded on first use.
+
+```bash
+uv sync --extra eval --python 3.12
+```
+
+A benchmark is a JSON list of `{"name", "image", "audio", "prompt"}` items (paths relative to the JSON
+file). Generate its videos, one process per visible GPU, at the paper's length (~10 s), then score them:
+
+```bash
+uv run --extra eval eval/generate_benchmark.py --model aura-1.3b --benchmark hallo3_test.json --output_dir out/aura-1.3b
+uv run --extra eval eval/evaluate.py --videos_dir out/aura-1.3b --benchmark hallo3_test.json \
+    --real_fid_stats hallo3_v3_fid.npz --real_fvd_stats hallo3_v3_fvd.npz --real_jedi_stats hallo3_v3_jedi.npz
+```
+
+The metrics are written to `out/aura-1.3b/metrics.json`; metrics whose reference statistics are not given
+are skipped. The real statistics are computed from a directory of real videos with
+`eval/metrics/precompute_stats.py` (FID, FVD) and `eval/metrics/precompute_jedi_stats.py` (JEDi).
+Generating the 100 HALLO3 test videos and scoring them takes about 20 min (AURA-1.3B) and 40 min (AURA-5B)
+on 8 H100. With this code we get, on HALLO3 test:
+
+| Model | FID ↓ | FVD ↓ | JEDi ↓ | CSIM ↑ | Sync-C ↑ | Sync-D ↓ | WE ↓ |
+|---|---|---|---|---|---|---|---|
+| AURA-1.3B | 56.7 | 178.0 | 0.403 | 0.84 | 4.10 | 9.91 | 0.0036 |
+| AURA-5B | 56.9 | 193.4 | 0.312 | 0.79 | 4.31 | 9.85 | 0.0032 |
+
 ## Code
 
 | File | Content |
@@ -97,6 +129,7 @@ reference fidelity, naturalness) and is on par with or above its 50-step teacher
 | `aura/audio.py` | Mimi / wav2vec2 audio features |
 | `aura/configs.py` | Configurations of the released models |
 | `aura/wan/` | VAEs and text encoder vendored from [Wan2.2](https://github.com/Wan-Video/Wan2.2) (Apache 2.0) |
+| `eval/` | Benchmark generation (`generate_benchmark.py`) and metrics of the paper (`evaluate.py`, `metrics/`) |
 
 ## License
 
